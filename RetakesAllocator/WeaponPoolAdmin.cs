@@ -2,6 +2,7 @@ using CounterStrikeSharp.API.Modules.Entities.Constants;
 using CounterStrikeSharp.API.Modules.Utils;
 using RetakesAllocatorCore;
 using RetakesAllocatorCore.Config;
+using RetakesAllocatorCore.Managers;
 
 namespace RetakesAllocator;
 
@@ -113,6 +114,101 @@ public class WeaponPoolAdmin
         Reply(reply, Translator.Instance["admin_weapons.preset_applied", preset.Key, preset.Weapons.Count]);
         ReportProblems(reply);
         return true;
+    }
+
+    public static Dictionary<RoundType, int> CurrentRoundMix() =>
+        new(Configs.GetConfigData().RoundTypePercentages);
+
+    /// <summary>
+    /// Sets the round type mix (e.g. 100/0/0 for pistol only) and saves it to config.json. It stays
+    /// until an admin changes it again, across map changes and restarts. Applies from the next round.
+    /// </summary>
+    public bool SetRoundMix(IReadOnlyDictionary<RoundType, int> percentages, Action<string> reply)
+    {
+        var previousSelection = Configs.GetConfigData().RoundTypeSelection;
+        try
+        {
+            Configs.SaveRoundMix(percentages);
+        }
+        catch (Exception e)
+        {
+            Log.Error($"Failed to save RoundTypePercentages: {e}");
+            Reply(reply, Translator.Instance["admin_weapons.save_failed", e.Message]);
+            return false;
+        }
+
+        Log.Info($"RoundTypePercentages updated and saved to '{Configs.ConfigFilePath}'.");
+        RoundTypeManager.Instance.Reconfigure();
+
+        var mix = CurrentRoundMix();
+        Reply(reply, Translator.Instance["admin_rounds.saved",
+            mix[RoundType.Pistol], mix[RoundType.HalfBuy], mix[RoundType.FullBuy]]);
+        if (previousSelection != RoundTypeSelectionOption.Random)
+        {
+            Reply(reply, Translator.Instance["admin_rounds.selection_switched", previousSelection]);
+        }
+
+        return true;
+    }
+
+    /// <summary>Applies a ready-made setup (weapon preset + round mix) in a single save.</summary>
+    public bool ApplySetup(SetupCatalog.Setup setup, Action<string> reply)
+    {
+        var previousSelection = Configs.GetConfigData().RoundTypeSelection;
+        try
+        {
+            Configs.SaveSetup(setup.WeaponPreset.Weapons, setup.RoundMix.ToPercentages());
+        }
+        catch (Exception e)
+        {
+            Log.Error($"Failed to save setup '{setup.Key}': {e}");
+            Reply(reply, Translator.Instance["admin_weapons.save_failed", e.Message]);
+            return false;
+        }
+
+        Log.Info($"Setup '{setup.Key}' applied and saved to '{Configs.ConfigFilePath}'.");
+        RoundTypeManager.Instance.Reconfigure();
+        _onChanged();
+
+        var mix = setup.RoundMix;
+        Reply(reply, Translator.Instance["admin_setup.applied", Translator.Instance[$"admin_setup.name.{setup.Key}"],
+            setup.WeaponPreset.Weapons.Count, mix.Pistol, mix.HalfBuy, mix.FullBuy]);
+        if (previousSelection != RoundTypeSelectionOption.Random)
+        {
+            Reply(reply, Translator.Instance["admin_rounds.selection_switched", previousSelection]);
+        }
+
+        return true;
+    }
+
+    /// <summary>The admin command overview for !gphelp, in the current translation scope.</summary>
+    public static IEnumerable<string> HelpLines()
+    {
+        yield return Translator.Instance["admin_help.header"];
+        yield return Translator.Instance["admin_help.menu"];
+        yield return Translator.Instance["admin_help.setup", string.Join(", ", SetupCatalog.Setups.Select(s => s.Key))];
+        yield return Translator.Instance["admin_help.rounds", string.Join(", ", RoundMixCatalog.Mixes.Select(m => m.Key))];
+        yield return Translator.Instance["admin_help.preset", string.Join(", ", WeaponCatalog.Presets.Select(p => p.Key))];
+        yield return Translator.Instance["admin_help.onoff"];
+        yield return Translator.Instance["admin_help.toggle"];
+        yield return Translator.Instance["admin_help.list"];
+        yield return Translator.Instance["admin_help.nextround"];
+        yield return Translator.Instance["admin_help.reload"];
+        yield return Translator.Instance["admin_help.saved"];
+
+        var current = SetupCatalog.Match(Configs.GetConfigData());
+        yield return Translator.Instance["admin_help.current",
+            current is null ? Translator.Instance["admin_setup.custom"] : Translator.Instance[$"admin_setup.name.{current.Key}"]];
+        yield return DescribeRoundMix();
+    }
+
+    public static string DescribeRoundMix()
+    {
+        var config = Configs.GetConfigData();
+        var mix = config.RoundTypePercentages;
+        int Get(RoundType t) => mix.TryGetValue(t, out var v) ? v : 0;
+        return Translator.Instance["admin_rounds.current",
+            Get(RoundType.Pistol), Get(RoundType.HalfBuy), Get(RoundType.FullBuy), config.RoundTypeSelection];
     }
 
     /// <summary>One line per category: "Rifles (5/7): AK-47, M4A4, ... | off: SG 553, AUG".</summary>

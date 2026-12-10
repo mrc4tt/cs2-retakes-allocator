@@ -507,6 +507,7 @@ public class RetakesAllocator : BasePlugin
         if (player is not null && Helpers.PlayerIsValid(player))
         {
             _adminWeaponsMenu.OpenMain(player);
+            commandInfo.ReplyToCommand($"{MessagePrefix}{Translator.Instance["admin_help.hint"]}");
             return;
         }
 
@@ -517,6 +518,7 @@ public class RetakesAllocator : BasePlugin
 
         commandInfo.ReplyToCommand(
             $"{MessagePrefix}Change with: css_gpon <weapon...> / css_gpoff <weapon...> / css_gpreset <name>");
+        commandInfo.ReplyToCommand($"{MessagePrefix}{WeaponPoolAdmin.DescribeRoundMix()}");
         commandInfo.ReplyToCommand($"{MessagePrefix}Config: {Configs.ConfigFilePath}");
     }
 
@@ -597,9 +599,91 @@ public class RetakesAllocator : BasePlugin
         _weaponPoolAdmin.SetWeapons(weapons, enable, commandInfo.ReplyToCommand);
     }
 
+    [ConsoleCommand("css_allocator_help", "Lists the admin commands for weapons, round types and setups.")]
+    [ConsoleCommand("css_gphelp", "Alias of css_allocator_help.")]
+    [CommandHelper(whoCanExecute: CommandUsage.CLIENT_AND_SERVER)]
+    [RequiresPermissions("@css/root")]
+    public void OnAllocatorHelpCommand(CCSPlayerController? player, CommandInfo commandInfo)
+    {
+        // Replies go to the admin who ran it: their language (server language from the console).
+        using var langScope = Translator.PlayerScope(player);
+        foreach (var line in WeaponPoolAdmin.HelpLines())
+        {
+            Helpers.WriteNewlineDelimited(line, commandInfo.ReplyToCommand);
+        }
+    }
+
+    [ConsoleCommand("css_allocator_setup", "Applies a ready-made setup (weapons + round types) and saves it to config.json.")]
+    [ConsoleCommand("css_gpsetup", "Alias of css_allocator_setup.")]
+    [CommandHelper(usage: "[pistolonly|standard|fullbuy|nosnipers|default]", whoCanExecute: CommandUsage.CLIENT_AND_SERVER)]
+    [RequiresPermissions("@css/root")]
+    public void OnAllocatorSetupCommand(CCSPlayerController? player, CommandInfo commandInfo)
+    {
+        // Replies go to the admin who ran it: their language (server language from the console).
+        using var langScope = Translator.PlayerScope(player);
+        var setup = commandInfo.ArgCount >= 2 ? SetupCatalog.Find(commandInfo.GetArg(1)) : null;
+        if (setup is null)
+        {
+            foreach (var s in SetupCatalog.Setups)
+            {
+                commandInfo.ReplyToCommand(
+                    $"{MessagePrefix}{s.Key}: {Translator.Instance[$"admin_setup.name.{s.Key}"]}");
+            }
+
+            commandInfo.ReplyToCommand($"{MessagePrefix}{Translator.Instance["admin_setup.usage"]}");
+            return;
+        }
+
+        _weaponPoolAdmin.ApplySetup(setup, commandInfo.ReplyToCommand);
+    }
+
+    [ConsoleCommand("css_allocator_rounds", "Sets the round type mix (e.g. pistol only) and saves it to config.json.")]
+    [ConsoleCommand("css_gprounds", "Alias of css_allocator_rounds.")]
+    [CommandHelper(usage: "[pistol|halfbuy|fullbuy|mixed] or <pistol%> <halfbuy%> <fullbuy%>",
+        whoCanExecute: CommandUsage.CLIENT_AND_SERVER)]
+    [RequiresPermissions("@css/root")]
+    public void OnAllocatorRoundsCommand(CCSPlayerController? player, CommandInfo commandInfo)
+    {
+        // Replies go to the admin who ran it: their language (server language from the console).
+        using var langScope = Translator.PlayerScope(player);
+        if (commandInfo.ArgCount < 2)
+        {
+            commandInfo.ReplyToCommand($"{MessagePrefix}{WeaponPoolAdmin.DescribeRoundMix()}");
+            commandInfo.ReplyToCommand($"{MessagePrefix}{Translator.Instance["admin_rounds.usage"]}");
+            return;
+        }
+
+        Dictionary<RoundType, int>? percentages = null;
+        if (commandInfo.ArgCount == 2)
+        {
+            percentages = RoundMixCatalog.Find(commandInfo.GetArg(1))?.ToPercentages();
+        }
+        else if (commandInfo.ArgCount == 4 &&
+                 int.TryParse(commandInfo.GetArg(1).TrimEnd('%'), out var pistol) &&
+                 int.TryParse(commandInfo.GetArg(2).TrimEnd('%'), out var halfBuy) &&
+                 int.TryParse(commandInfo.GetArg(3).TrimEnd('%'), out var fullBuy) &&
+                 pistol >= 0 && halfBuy >= 0 && fullBuy >= 0 && pistol + halfBuy + fullBuy == 100)
+        {
+            percentages = new()
+            {
+                {RoundType.Pistol, pistol},
+                {RoundType.HalfBuy, halfBuy},
+                {RoundType.FullBuy, fullBuy},
+            };
+        }
+
+        if (percentages is null)
+        {
+            commandInfo.ReplyToCommand($"{MessagePrefix}{Translator.Instance["admin_rounds.usage"]}");
+            return;
+        }
+
+        _weaponPoolAdmin.SetRoundMix(percentages, commandInfo.ReplyToCommand);
+    }
+
     [ConsoleCommand("css_allocator_preset", "Replaces the weapon pool with a preset and saves it to config.json.")]
     [ConsoleCommand("css_gpreset", "Alias of css_allocator_preset.")]
-    [CommandHelper(usage: "[standard|nosnipers|noauto|all]", whoCanExecute: CommandUsage.CLIENT_AND_SERVER)]
+    [CommandHelper(usage: "[pistols|standard|nosnipers|noauto|all]", whoCanExecute: CommandUsage.CLIENT_AND_SERVER)]
     [RequiresPermissions("@css/root")]
     public void OnAllocatorPresetCommand(CCSPlayerController? player, CommandInfo commandInfo)
     {

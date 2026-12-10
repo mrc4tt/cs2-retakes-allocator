@@ -58,6 +58,19 @@ public class RoundTypeManager
         _roundTypeManualOrderingPosition = 0;
     }
 
+    /// <summary>
+    /// Re-reads the round type config after an in-game change (css_allocator_rounds / setups) without
+    /// forgetting the round in progress or a pending !setnextround, unlike <see cref="Initialize"/>.
+    /// </summary>
+    public void Reconfigure()
+    {
+        var current = _currentRoundType;
+        var nextOverride = _nextRoundTypeOverride;
+        Initialize();
+        _currentRoundType = current;
+        _nextRoundTypeOverride = nextOverride;
+    }
+
     public void SetMap(string map)
     {
         _map = map;

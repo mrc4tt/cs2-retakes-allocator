@@ -115,6 +115,34 @@ key you remove falls back to its built-in default.
 
 #### Changing the weapon pool without FTP
 
+**Quick start for root admins:** type `!gphelp` in chat for every admin command with examples, or `!gpool`
+for the menu. Want pistol only? `!gpsetup pistolonly`. Back to normal? `!gpsetup default`.
+Every change is saved to `config.json` and stays (map changes, restarts) until an admin changes it again.
+
+##### Ready setups (weapons + round types in one go)
+
+| `!gpsetup <name>` | Weapons                                   | Round types (pistol / half-buy / full-buy) |
+|-------------------|-------------------------------------------|--------------------------------------------|
+| `pistolonly`      | `pistols` preset                          | 100 / 0 / 0                                |
+| `standard`        | `standard` preset (AK, M4, AWP, ...)      | 15 / 25 / 60                               |
+| `fullbuy`         | `standard` preset                         | 0 / 0 / 100                                |
+| `nosnipers`       | `nosnipers` preset                        | 15 / 25 / 60                               |
+| `default`         | every weapon (plugin default)             | 15 / 25 / 60                               |
+
+##### Round types
+
+`!gprounds pistol | halfbuy | fullbuy | mixed`, or three percentages that add up to 100, e.g.
+`!gprounds 20 30 50`. This writes `RoundTypePercentages` and sets `RoundTypeSelection` to `Random` (the mode
+that reads them); it applies from the next round. `!gprounds` on its own shows the current mix.
+`!setnextround <P|H|F>` still changes only the next round and is not saved.
+
+##### Build your own
+
+Open `!gpool` → set **Round types** → turn weapon categories or single weapons on/off. The menu shows
+which ready setup matches, or "custom" when it is your own mix.
+
+##### Weapons
+
 Root admins (`@css/root`) can choose which weapons are on the server (`UsableWeapons`) without
 editing files:
 
@@ -140,6 +168,7 @@ Short aliases (in chat with `!`, in console/RCON with `css_`):
 
 | Preset      | Weapons                                                                                  |
 |-------------|------------------------------------------------------------------------------------------|
+| `pistols`   | Pistols only (pair with `!gprounds pistol`, or use `!gpsetup pistolonly`)                |
 | `standard`  | AK-47, M4A4, M4A1-S, FAMAS, Galil AR, AWP, MAC-10, MP9, Glock, USP-S, P2000, P250, Tec-9, Five-SeveN, Desert Eagle |
 | `nosnipers` | Everything except AWP, SSG 08, SCAR-20, G3SG1                                            |
 | `noauto`    | Everything except SCAR-20, G3SG1                                                         |
@@ -416,6 +445,9 @@ You can use the following commands to select specific weapon preferences per-use
   [Changing the weapon pool without FTP](#changing-the-weapon-pool-without-ftp)).
 - `!allocator_weapon <weapon> [on|off]` / `!allocator_preset <name>` - For root admins only. The same from chat,
   console or RCON (`css_` prefix in console).
+- `!gphelp` - For root admins only. Lists every admin command below with examples.
+- `!gpsetup <name>` / `!gprounds <mode>` - For root admins only. Ready setups and round types, saved to `config.json`
+  (see [Changing the weapon pool without FTP](#changing-the-weapon-pool-without-ftp)).
 - Short aliases for root admins: `!gpool` (menu), `!gpon <weapon...>`, `!gpoff <weapon...>`, `!gpt <weapon> [on|off]`,
   `!gpreset [name]`.
 - `!print_config <name>` - For admins only. Print out the config with the given name.

@@ -73,6 +73,8 @@ public static class Configs
   // │     css_allocator_weapon <gun> on|off  and  css_allocator_preset <name>    │
   // │     (presets: standard, nosnipers, noauto, all). Saved to this file.       │
   // │     Short: !gpool (menu), !gpoff ump ssg08, !gpon ak47, !gpreset standard  │
+  // │     Whole setups: !gpsetup pistolonly / standard / fullbuy / default.      │
+  // │     All admin commands: !gphelp                                            │
   // └──────────────────────────────────────────────────────────────────────────┘
   "UsableWeapons": [
     // Pistols
@@ -207,6 +209,8 @@ public static class Configs
   // │       "RandomFixedCounts" -> use RoundTypeRandomFixedCounts (random order) │
   // │       "ManualOrdering"    -> use RoundTypeManualOrdering (exact order)     │
   // │   Only the matching block is read; the other two are ignored.              │
+  // │   In game: !gprounds pistol | halfbuy | fullbuy | mixed | 20 30 50         │
+  // │   (sets "Random" + the percentages below and saves this file).             │
   // └──────────────────────────────────────────────────────────────────────────┘
   "RoundTypeSelection": "Random",
 
@@ -572,13 +576,45 @@ public static class Configs
     /// </summary>
     public static ConfigData SaveUsableWeapons(IEnumerable<CsItem> usableWeapons)
     {
+        return SaveRewritten(json => UsableWeaponsWriter.Rewrite(json, usableWeapons));
+    }
+
+    /// <summary>
+    /// Sets the round type mix (used by the admin menu and css_allocator_rounds): writes
+    /// RoundTypePercentages and sets RoundTypeSelection to "Random", the mode that reads them.
+    /// Same guarantees as <see cref="SaveUsableWeapons"/>. The values must add up to 100.
+    /// </summary>
+    public static ConfigData SaveRoundMix(IReadOnlyDictionary<RoundType, int> percentages)
+    {
+        if (percentages.Values.Any(v => v < 0) || percentages.Values.Sum() != 100)
+        {
+            throw new ArgumentException("Round type percentages must be 0 or more and add up to 100.");
+        }
+
+        return SaveRewritten(json => RoundMixWriter.Rewrite(json, percentages));
+    }
+
+    /// <summary>Weapon pool and round type mix in one write (one .bak, one reload).</summary>
+    public static ConfigData SaveSetup(IEnumerable<CsItem> usableWeapons, IReadOnlyDictionary<RoundType, int> percentages)
+    {
+        if (percentages.Values.Any(v => v < 0) || percentages.Values.Sum() != 100)
+        {
+            throw new ArgumentException("Round type percentages must be 0 or more and add up to 100.");
+        }
+
+        return SaveRewritten(json =>
+            RoundMixWriter.Rewrite(UsableWeaponsWriter.Rewrite(json, usableWeapons), percentages));
+    }
+
+    private static ConfigData SaveRewritten(Func<string, string> rewrite)
+    {
         if (_configFilePath is null)
         {
             throw new Exception("Config not yet loaded.");
         }
 
         var current = File.Exists(_configFilePath) ? File.ReadAllText(_configFilePath) : DefaultConfigTemplate;
-        var updated = UsableWeaponsWriter.Rewrite(current, usableWeapons);
+        var updated = rewrite(current);
 
         // Parse before touching the file, so a bad rewrite can never leave the server without a config.
         var newConfig = JsonSerializer.Deserialize<ConfigData>(updated, SerializationOptions)

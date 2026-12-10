@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.4.9
+- Ready-made setups for root admins, applied and saved to `config.json` in one go and kept until an admin changes them (also across map changes and restarts): `!gpsetup pistolonly` (pistols + pistol rounds only), `standard`, `fullbuy` (AK/M4/AWP every round), `nosnipers`, `default` (all weapons, 15/25/60).
+- Round types can be changed in game: `!gprounds pistol|halfbuy|fullbuy|mixed`, or three percentages such as `!gprounds 20 30 50`. Writes `RoundTypePercentages` and sets `RoundTypeSelection` to `Random` (the mode that reads them); applies from the next round.
+- `!gphelp` lists every admin command with examples, in the admin's language; `!gpool` points to it.
+- The `!gpool` menu now starts with Ready setups and Round types, then the weapon categories (build your own), presets and Help.
+- New weapon preset `pistols`.
+- Long names: `css_allocator_setup`, `css_allocator_rounds`, `css_allocator_help`.
+- Changing round types mid-map keeps the round in progress and a pending `!setnextround`.
+
 ## 2.4.8
 - Every message a player sees is now in that player's own language (`!lang`), not the server language: chat replies, menus, the center gun menu, round type and bombsite announcements, and next round voting. Logs and console output stay in the server language.
 - The next round vote messages (vote started, vote registered, vote result) and the "valid player only" / "voting disabled" replies are now translated in all languages.

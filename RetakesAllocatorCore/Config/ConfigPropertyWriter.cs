@@ -5,18 +5,17 @@ using CounterStrikeSharp.API.Modules.Entities.Constants;
 namespace RetakesAllocatorCore.Config;
 
 /// <summary>
-/// Rewrites only the "UsableWeapons" array inside a config.json text and leaves every other byte
-/// alone, so the // comments, ordering and custom values an admin has in the file survive an
+/// Replaces the value of one top-level property inside a config.json text and leaves every other
+/// byte alone, so the // comments, ordering and custom values an admin has in the file survive an
 /// in-game or console change. System.Text.Json cannot write comments, which is why the config is
 /// never re-serialized as a whole (see Configs.Load).
 /// </summary>
-public static class UsableWeaponsWriter
+public static class ConfigPropertyWriter
 {
-    private const string PropertyName = "UsableWeapons";
-
-    private static readonly byte[] Utf8Bom = { 0xEF, 0xBB, 0xBF };
-
-    public static string Rewrite(string json, IEnumerable<CsItem> usableWeapons)
+    /// <param name="buildValue">
+    /// Builds the new JSON value text from the property line's indent and the file's newline.
+    /// </param>
+    public static string Replace(string json, string propertyName, Func<string, string, string> buildValue)
     {
         var hasBom = json.Length > 0 && json[0] == '﻿';
         if (hasBom)
@@ -26,7 +25,6 @@ public static class UsableWeaponsWriter
 
         var newline = json.Contains("\r\n") ? "\r\n" : "\n";
         var bytes = Encoding.UTF8.GetBytes(json);
-        var weapons = WeaponCatalog.SortForConfig(usableWeapons);
 
         var reader = new Utf8JsonReader(bytes, new JsonReaderOptions
         {
@@ -44,9 +42,10 @@ public static class UsableWeaponsWriter
             }
 
             if (reader.TokenType != JsonTokenType.PropertyName || reader.CurrentDepth != 1 ||
-                !reader.ValueTextEquals(PropertyName))
+                !reader.ValueTextEquals(propertyName))
             {
-                if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray)
+                if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray &&
+                    reader.CurrentDepth > 0)
                 {
                     reader.Skip();
                 }
@@ -56,12 +55,12 @@ public static class UsableWeaponsWriter
 
             var indent = LineIndent(bytes, (int)reader.TokenStartIndex);
 
-            // The value may be preceded by comments: "UsableWeapons": /* x */ [ ... ]
+            // The value may be preceded by comments: "Name": /* x */ [ ... ]
             do
             {
                 if (!reader.Read())
                 {
-                    throw new FormatException($"'{PropertyName}' has no value.");
+                    throw new FormatException($"'{propertyName}' has no value.");
                 }
             } while (reader.TokenType == JsonTokenType.Comment);
 
@@ -73,7 +72,7 @@ public static class UsableWeaponsWriter
 
             var valueEnd = (int)reader.BytesConsumed;
 
-            return Splice(json, bytes, valueStart, valueEnd, BuildArray(weapons, indent, newline), hasBom);
+            return Splice(bytes, valueStart, valueEnd, buildValue(indent, newline), hasBom);
         }
 
         if (objectContentStart < 0)
@@ -82,11 +81,11 @@ public static class UsableWeaponsWriter
         }
 
         // Property not in the file: add it as the first entry of the root object.
-        var insertion = $"{newline}  \"{PropertyName}\": {BuildArray(weapons, "  ", newline)},";
-        return Splice(json, bytes, (int)objectContentStart, (int)objectContentStart, insertion, hasBom);
+        var insertion = $"{newline}  \"{propertyName}\": {buildValue("  ", newline)},";
+        return Splice(bytes, (int)objectContentStart, (int)objectContentStart, insertion, hasBom);
     }
 
-    private static string Splice(string original, byte[] bytes, int start, int end, string replacement, bool bom)
+    private static string Splice(byte[] bytes, int start, int end, string replacement, bool bom)
     {
         // Offsets from Utf8JsonReader are byte offsets; convert back via the byte array so
         // non-ASCII text (the box-drawing comments in the template) does not shift them.
@@ -111,6 +110,17 @@ public static class UsableWeaponsWriter
         }
 
         return sb.ToString();
+    }
+}
+
+/// <summary>Writes the "UsableWeapons" array, grouped by category like the shipped template.</summary>
+public static class UsableWeaponsWriter
+{
+    public static string Rewrite(string json, IEnumerable<CsItem> usableWeapons)
+    {
+        var weapons = WeaponCatalog.SortForConfig(usableWeapons);
+        return ConfigPropertyWriter.Replace(json, "UsableWeapons",
+            (indent, newline) => BuildArray(weapons, indent, newline));
     }
 
     private static string BuildArray(IReadOnlyList<CsItem> weapons, string indent, string newline)
@@ -152,5 +162,26 @@ public static class UsableWeaponsWriter
 
         sb.Append(newline).Append(indent).Append(']');
         return sb.ToString();
+    }
+}
+
+/// <summary>
+/// Writes the round type mix: "RoundTypePercentages" plus "RoundTypeSelection": "Random", since the
+/// percentages are only read in Random mode.
+/// </summary>
+public static class RoundMixWriter
+{
+    public static string Rewrite(string json, IReadOnlyDictionary<RoundType, int> percentages)
+    {
+        json = ConfigPropertyWriter.Replace(json, "RoundTypePercentages", (indent, newline) =>
+        {
+            var inner = indent + "  ";
+            var lines = new[] {RoundType.Pistol, RoundType.HalfBuy, RoundType.FullBuy}
+                .Select(t => $"{inner}\"{t}\": {(percentages.TryGetValue(t, out var v) ? v : 0)}");
+            return "{" + newline + string.Join("," + newline, lines) + newline + indent + "}";
+        });
+
+        return ConfigPropertyWriter.Replace(json, "RoundTypeSelection",
+            (_, _) => $"\"{RoundTypeSelectionOption.Random}\"");
     }
 }

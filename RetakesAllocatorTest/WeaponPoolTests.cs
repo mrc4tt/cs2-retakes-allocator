@@ -149,6 +149,7 @@ public class WeaponPoolTests : BaseTestFixture
     [TestCase("nosnipers")]
     [TestCase("noauto")]
     [TestCase("all")]
+    // "pistols" is excluded on purpose: it is meant for pistol-only rounds (see SetupCatalog).
     public void PresetsLeaveNoEmptyRoundSlot(string presetKey)
     {
         var preset = WeaponCatalog.FindPreset(presetKey)!;

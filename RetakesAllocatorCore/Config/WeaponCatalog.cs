@@ -92,6 +92,9 @@ public static class WeaponCatalog
 
     public static readonly IReadOnlyList<WeaponPreset> Presets = new List<WeaponPreset>
     {
+        new("pistols",
+            "Pistols only (pair with !gprounds pistol for pistol-only rounds)",
+            Categories.Single(c => c.Key == "pistols").Weapons),
         new("standard",
             "AK-47, M4A4, M4A1-S, FAMAS, Galil, AWP, MAC-10/MP9 and the common pistols",
             StandardWeapons),
@@ -165,4 +168,101 @@ public static class WeaponCatalog
 
     private static string Normalize(string s) =>
         new string(s.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+}
+
+/// <summary>Named round type mixes for the admin menu and css_allocator_rounds.</summary>
+public static class RoundMixCatalog
+{
+    public record RoundMix(string Key, int Pistol, int HalfBuy, int FullBuy)
+    {
+        public Dictionary<RoundType, int> ToPercentages() => new()
+        {
+            {RoundType.Pistol, Pistol},
+            {RoundType.HalfBuy, HalfBuy},
+            {RoundType.FullBuy, FullBuy},
+        };
+
+        public override string ToString() => $"{Key} ({Pistol}/{HalfBuy}/{FullBuy})";
+    }
+
+    public static readonly IReadOnlyList<RoundMix> Mixes = new List<RoundMix>
+    {
+        new("pistol", 100, 0, 0),
+        new("halfbuy", 0, 100, 0),
+        new("fullbuy", 0, 0, 100),
+        // Same as the shipped config template.
+        new("mixed", 15, 25, 60),
+    };
+
+    public static RoundMix? Find(string key)
+    {
+        var needle = new string(key.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+        return needle switch
+        {
+            "p" or "pistols" or "pistolonly" => Mixes[0],
+            "h" or "half" or "halfbuyonly" => Mixes[1],
+            "f" or "full" or "fullbuyonly" => Mixes[2],
+            "default" or "mix" or "normal" => Mixes[3],
+            _ => Mixes.FirstOrDefault(m => m.Key == needle),
+        };
+    }
+
+    /// <summary>The named mix matching the given percentages, or null for a custom mix.</summary>
+    public static RoundMix? Match(IReadOnlyDictionary<RoundType, int> percentages)
+    {
+        int Get(RoundType t) => percentages.TryGetValue(t, out var v) ? v : 0;
+        return Mixes.FirstOrDefault(m =>
+            m.Pistol == Get(RoundType.Pistol) && m.HalfBuy == Get(RoundType.HalfBuy) &&
+            m.FullBuy == Get(RoundType.FullBuy));
+    }
+}
+
+/// <summary>
+/// Ready-made server setups: a weapon preset plus a round type mix, applied and saved together
+/// (css_allocator_setup / the Setups page of the admin menu).
+/// </summary>
+public static class SetupCatalog
+{
+    public record Setup(string Key, string WeaponPresetKey, string RoundMixKey)
+    {
+        public WeaponCatalog.WeaponPreset WeaponPreset => WeaponCatalog.FindPreset(WeaponPresetKey)!;
+        public RoundMixCatalog.RoundMix RoundMix => RoundMixCatalog.Find(RoundMixKey)!;
+    }
+
+    public static readonly IReadOnlyList<Setup> Setups = new List<Setup>
+    {
+        new("pistolonly", "pistols", "pistol"),
+        new("standard", "standard", "mixed"),
+        new("fullbuy", "standard", "fullbuy"),
+        new("nosnipers", "nosnipers", "mixed"),
+        // The plugin's out-of-the-box behaviour: every weapon, 15/25/60.
+        new("default", "all", "mixed"),
+    };
+
+    public static Setup? Find(string key)
+    {
+        var needle = new string(key.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+        needle = needle switch
+        {
+            "pistol" or "pistols" or "po" => "pistolonly",
+            "rifles" or "riflesonly" or "full" => "fullbuy",
+            "reset" or "all" => "default",
+            _ => needle,
+        };
+        return Setups.FirstOrDefault(s => s.Key == needle);
+    }
+
+    /// <summary>The setup the current config matches exactly, or null for a custom setup.</summary>
+    public static Setup? Match(ConfigData config)
+    {
+        if (config.RoundTypeSelection != RoundTypeSelectionOption.Random)
+        {
+            return null;
+        }
+
+        var pool = config.UsableWeapons.ToHashSet();
+        var mix = RoundMixCatalog.Match(config.RoundTypePercentages);
+        return Setups.FirstOrDefault(s =>
+            s.RoundMix == mix && pool.SetEquals(s.WeaponPreset.Weapons));
+    }
 }
