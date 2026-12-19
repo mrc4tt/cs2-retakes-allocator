@@ -193,7 +193,6 @@ public class WeaponPoolAdmin
         yield return Translator.Instance["admin_help.toggle"];
         yield return Translator.Instance["admin_help.list"];
         yield return Translator.Instance["admin_help.nextround"];
-        yield return Translator.Instance["admin_help.reload"];
         yield return Translator.Instance["admin_help.saved"];
 
         var current = SetupCatalog.Match(Configs.GetConfigData());

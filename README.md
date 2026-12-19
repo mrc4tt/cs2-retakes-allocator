@@ -119,6 +119,11 @@ key you remove falls back to its built-in default.
 for the menu. Want pistol only? `!gpsetup pistolonly`. Back to normal? `!gpsetup default`.
 Every change is saved to `config.json` and stays (map changes, restarts) until an admin changes it again.
 
+The `!gpool` menu uses [CS2MenuManager](https://github.com/schwarper/CS2MenuManager) when the server has it in
+`addons/counterstrikesharp/shared/CS2MenuManager`: it stays on screen, in the menu style the admin picked there,
+with a back button on every page. Without it the same menu is a chat menu (`!1` .. `!9`). The plugin does not ship
+the library.
+
 ##### Ready setups (weapons + round types in one go)
 
 | `!gpsetup <name>` | Weapons                                   | Round types (pistol / half-buy / full-buy) |
@@ -361,6 +366,8 @@ room for it*.
 #### Other Configuration
 
 - `EnableNextRoundTypeVoting`: Whether to allow voting for the next round type via `!nextround`. `false` by default.
+- `EnableAdminCommandHint`: Once per map, tells each root admin in chat that `!gpool` changes weapons and round
+  types and that `!gphelp` lists the commands. `true` by default.
 - `NumberOfExtraVipChancesForPreferredWeapon`: When randomly selecting preferred weapons per team (ie. "AWP queue"), how
   many extra chances should VIPs get.
     - The default is 1, meaning VIPs will get 1 extra chance. For example, let's say

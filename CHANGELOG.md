@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.5.0
+- The admin menu (`!gpool`) is shown with CS2MenuManager when the server has it (`addons/counterstrikesharp/shared/CS2MenuManager`), in the menu style the admin picked there: the same menus as CS2-SimpleAdmin. It stays on screen instead of scrolling away in chat, has a back button on every page, and a page stays open while weapons, setups and round types are switched.
+- Menu titles and labels are short (for example `Setup: All weapons`, `Rounds: 15/25/60`), so a page fits on the screen without wrapped lines. The active setup and round type carry the same `[ON]` mark as an enabled weapon.
+- An admin who picked the WASD menu gets the center menu while dead or spectating, since the WASD menu needs movement keys.
+- Without CS2MenuManager the menu is the chat menu from 2.4.9. Nothing to configure, and the plugin does not ship or require the library.
+- Root admins get one chat line per map, at round start, in their own language: `!gpool` changes weapons and round types, `!gphelp` lists all commands. Turn it off with `"EnableAdminCommandHint": false`.
+- Replies to admins say "saved on the server" instead of "saved to config.json", and `!gphelp` no longer lists `!reload_allocator_config`: nothing in game suggests that a file has to be edited. The command itself still works.
+- The admin menus this plugin has open are closed when it unloads.
+
 ## 2.4.9
 - Ready-made setups for root admins, applied and saved to `config.json` in one go and kept until an admin changes them (also across map changes and restarts): `!gpsetup pistolonly` (pistols + pistol rounds only), `standard`, `fullbuy` (AK/M4/AWP every round), `nosnipers`, `default` (all weapons, 15/25/60).
 - Round types can be changed in game: `!gprounds pistol|halfbuy|fullbuy|mixed`, or three percentages such as `!gprounds 20 30 50`. Writes `RoundTypePercentages` and sets `RoundTypeSelection` to `Random` (the mode that reads them); applies from the next round.

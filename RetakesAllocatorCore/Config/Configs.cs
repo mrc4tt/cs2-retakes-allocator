@@ -268,6 +268,7 @@ public static class Configs
   "BombSiteAnnouncementCenterShowTimer": 5,
   "EnableBombSiteAnnouncementChat": false,
   "EnableNextRoundTypeVoting": false,
+  "EnableAdminCommandHint": true,   // once per map, tells root admins in chat about !gpool and !gphelp
 
   "InGameGunMenuCenterCommands": "gunsmenu,gunmenu,!gunmenu,!gunsmenu,!menugun,!menuguns,/gunsmenu,/gunmenu",
   "InGameGunMenuChatCommands": "guns,!guns,/guns",
@@ -794,6 +795,7 @@ public record ConfigData
     public float BombSiteAnnouncementCenterShowTimer { get; set; } = 5.0f;
     public bool EnableBombSiteAnnouncementChat { get; set; } = false;
     public bool EnableNextRoundTypeVoting { get; set; } = false;
+    public bool EnableAdminCommandHint { get; set; } = true;
     public int NumberOfExtraVipChancesForPreferredWeapon { get; set; } = 1;
     public bool AllowPreferredWeaponForEveryone { get; set; } = false;
 

@@ -37,6 +37,8 @@ public class RetakesAllocator : BasePlugin
     private readonly AdvancedGunMenu _advancedGunMenu = new();
     private readonly WeaponPoolAdmin _weaponPoolAdmin;
     private readonly AdminWeaponsMenu _adminWeaponsMenu;
+    // Root admins who got the "!gpool / !gphelp" chat hint on this map.
+    private readonly HashSet<ulong> _adminsHintedThisMap = new();
     private readonly Dictionary<CCSPlayerController, Dictionary<ItemSlotType, CsItem>> _allocatedPlayerItems = new();
     private IRetakesPluginEventSender? RetakesPluginEventSender { get; set; }
 
@@ -51,7 +53,7 @@ public class RetakesAllocator : BasePlugin
     {
         // The center gun menu caches its weapon lists; drop them whenever the pool changes.
         _weaponPoolAdmin = new WeaponPoolAdmin(() => _advancedGunMenu.InvalidateWeaponCache());
-        _adminWeaponsMenu = new AdminWeaponsMenu(_weaponPoolAdmin);
+        _adminWeaponsMenu = new AdminWeaponsMenu(_weaponPoolAdmin, this);
     }
 
     #region Setup
@@ -67,6 +69,7 @@ public class RetakesAllocator : BasePlugin
         RegisterListener<Listeners.OnMapStart>(mapName =>
         {
             ResetState();
+            _adminsHintedThisMap.Clear();
             Log.Debug($"Setting map name {mapName}");
             RoundTypeManager.Instance.SetMap(mapName);
             // Picks up a retakes plugin that was (re)loaded since we last subscribed.
@@ -261,6 +264,7 @@ public class RetakesAllocator : BasePlugin
     public override void Unload(bool hotReload)
     {
         Log.Debug("Unloaded");
+        _adminWeaponsMenu.CloseAll();
         ResetState(loadConfig: false);
         Queries.Disconnect();
 
@@ -522,7 +526,7 @@ public class RetakesAllocator : BasePlugin
         commandInfo.ReplyToCommand($"{MessagePrefix}Config: {Configs.ConfigFilePath}");
     }
 
-    [ConsoleCommand("css_allocator_weapon", "Turns a weapon on or off for the whole server and saves it to config.json.")]
+    [ConsoleCommand("css_allocator_weapon", "Turns a weapon on or off for the whole server and saves it.")]
     [ConsoleCommand("css_gpt", "Alias of css_allocator_weapon.")]
     [CommandHelper(minArgs: 1, usage: "<weapon> [on|off]", whoCanExecute: CommandUsage.CLIENT_AND_SERVER)]
     [RequiresPermissions("@css/root")]
@@ -613,7 +617,7 @@ public class RetakesAllocator : BasePlugin
         }
     }
 
-    [ConsoleCommand("css_allocator_setup", "Applies a ready-made setup (weapons + round types) and saves it to config.json.")]
+    [ConsoleCommand("css_allocator_setup", "Applies a ready-made setup (weapons + round types) and saves it.")]
     [ConsoleCommand("css_gpsetup", "Alias of css_allocator_setup.")]
     [CommandHelper(usage: "[pistolonly|standard|fullbuy|nosnipers|default]", whoCanExecute: CommandUsage.CLIENT_AND_SERVER)]
     [RequiresPermissions("@css/root")]
@@ -637,7 +641,7 @@ public class RetakesAllocator : BasePlugin
         _weaponPoolAdmin.ApplySetup(setup, commandInfo.ReplyToCommand);
     }
 
-    [ConsoleCommand("css_allocator_rounds", "Sets the round type mix (e.g. pistol only) and saves it to config.json.")]
+    [ConsoleCommand("css_allocator_rounds", "Sets the round type mix (e.g. pistol only) and saves it.")]
     [ConsoleCommand("css_gprounds", "Alias of css_allocator_rounds.")]
     [CommandHelper(usage: "[pistol|halfbuy|fullbuy|mixed] or <pistol%> <halfbuy%> <fullbuy%>",
         whoCanExecute: CommandUsage.CLIENT_AND_SERVER)]
@@ -681,7 +685,7 @@ public class RetakesAllocator : BasePlugin
         _weaponPoolAdmin.SetRoundMix(percentages, commandInfo.ReplyToCommand);
     }
 
-    [ConsoleCommand("css_allocator_preset", "Replaces the weapon pool with a preset and saves it to config.json.")]
+    [ConsoleCommand("css_allocator_preset", "Replaces the weapon pool with a preset and saves it.")]
     [ConsoleCommand("css_gpreset", "Alias of css_allocator_preset.")]
     [CommandHelper(usage: "[pistols|standard|nosnipers|noauto|all]", whoCanExecute: CommandUsage.CLIENT_AND_SERVER)]
     [RequiresPermissions("@css/root")]
@@ -1151,7 +1155,31 @@ public class RetakesAllocator : BasePlugin
         // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
         if (@event == null) return HookResult.Continue;
         _bombsiteAnnounceOneTime = false;
+        HintAdminCommands();
         return HookResult.Continue;
+    }
+
+    /// <summary>
+    /// Tells each root admin once per map, in chat, that weapons and round types are changed with
+    /// !gpool and that !gphelp lists the commands. Without it an admin only finds them in the docs.
+    /// </summary>
+    private void HintAdminCommands()
+    {
+        if (!Configs.GetConfigData().EnableAdminCommandHint)
+        {
+            return;
+        }
+
+        Translator.ForEachHuman(player =>
+        {
+            if (!AdminManager.PlayerHasPermissions(player, "@css/root") ||
+                !_adminsHintedThisMap.Add(player.SteamID))
+            {
+                return;
+            }
+
+            Helpers.WriteNewlineDelimited(Translator.Instance["admin_help.round_hint"], player.PrintToChat);
+        });
     }
 
     [GameEventHandler]

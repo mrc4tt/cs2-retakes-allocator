@@ -10,11 +10,21 @@
         <UseCounterStrikeSharp>true</UseCounterStrikeSharp>
 
         <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+        <Cs2MenuManagerVersion>1.0.42</Cs2MenuManagerVersion>
     </PropertyGroup>
 
     <ItemGroup>
         <!-- Provided at runtime by RetakesPlugin's shared/RetakesPluginShared; never ship a copy. -->
         <PackageReference Include="RetakesPluginShared" Version="2.0.0" ExcludeAssets="runtime" />
+        <!-- CS2MenuManager is provided at runtime by addons/counterstrikesharp/shared/CS2MenuManager; never ship
+             a copy. PackageDownload + Reference instead of PackageReference: its dependencies (MySqlConnector 2.4.0,
+             Dapper, Tomlyn, CounterStrikeSharp.API) must not enter this plugin's dependency graph.
+             Only Menus/AdminMenuBackends.cs may use it: the plugin falls back to chat menus when it is missing. -->
+        <PackageDownload Include="CS2MenuManager" Version="[$(Cs2MenuManagerVersion)]" />
+        <Reference Include="CS2MenuManager">
+            <HintPath>$(NuGetPackageRoot)cs2menumanager/$(Cs2MenuManagerVersion)/lib/net10.0/CS2MenuManager.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
     </ItemGroup>
 
     <ItemGroup>

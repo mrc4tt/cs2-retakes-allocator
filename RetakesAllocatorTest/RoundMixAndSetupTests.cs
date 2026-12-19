@@ -162,6 +162,7 @@ public class RoundMixAndSetupTests : BaseTestFixture
         foreach (var setup in SetupCatalog.Setups)
         {
             Assert.That(en, Does.Contain($"admin_setup.name.{setup.Key}"));
+            Assert.That(en, Does.Contain($"admin_setup.short.{setup.Key}"));
         }
 
         foreach (var mix in RoundMixCatalog.Mixes)

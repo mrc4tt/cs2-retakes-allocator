@@ -48,7 +48,7 @@ find "$STAGE" -type d -path '*/runtimes/*' -prune ! -name linux-x64 ! -name unix
 
 test -f "$PLUGIN_DIR/$PLUGIN.dll"
 test -f "$PLUGIN_DIR/runtimes/linux-x64/native/libe_sqlite3.so"
-for f in CounterStrikeSharp.API.dll RetakesPluginShared.dll; do
+for f in CounterStrikeSharp.API.dll RetakesPluginShared.dll CS2MenuManager.dll Dapper.dll Tomlyn.dll; do
     if [[ -e "$PLUGIN_DIR/$f" ]]; then
         echo "ERROR: $f must not be shipped in the plugin folder" >&2
         exit 1

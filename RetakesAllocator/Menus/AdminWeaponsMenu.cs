@@ -1,22 +1,40 @@
 using CounterStrikeSharp.API.Core;
-using CounterStrikeSharp.API.Modules.Menu;
 using RetakesAllocatorCore;
 using RetakesAllocatorCore.Config;
 
 namespace RetakesAllocator.Menus;
 
 /// <summary>
-/// Chat menu for admins to turn weapons on/off for the whole server (UsableWeapons). Every change
-/// is saved to config.json right away, so no FTP access is needed. Pages: category list ->
-/// weapons in a category (toggle one, or all at once) / presets.
+/// Menu for admins to pick a ready setup, the round types and the weapons of the whole server
+/// (UsableWeapons). Every change is saved right away, so no file access is needed. Pages: main ->
+/// setups / round types / weapons in a category (toggle one, or all at once) / presets.
+/// Shown with CS2MenuManager when the server has it, otherwise as a chat menu.
+/// Keep titles and labels short (about 25 characters): the on-screen menus wrap longer lines, and a
+/// page with wrapped lines no longer fits on the screen.
 /// </summary>
 public class AdminWeaponsMenu
 {
     private readonly WeaponPoolAdmin _admin;
+    private readonly ChatAdminMenuBackend _chatBackend = new();
+    private Cs2MenuManagerAdminMenuBackend? _menuManagerBackend;
 
-    public AdminWeaponsMenu(WeaponPoolAdmin admin)
+    public AdminWeaponsMenu(WeaponPoolAdmin admin, BasePlugin plugin)
     {
         _admin = admin;
+        _menuManagerBackend = new Cs2MenuManagerAdminMenuBackend(plugin);
+    }
+
+    /// <summary>Closes the CS2MenuManager menus of this plugin. Call when the plugin unloads.</summary>
+    public void CloseAll()
+    {
+        try
+        {
+            _menuManagerBackend?.CloseAll();
+        }
+        catch (Exception ex)
+        {
+            Log.Debug($"Closing admin menus failed: {ex.Message}");
+        }
     }
 
     public void OpenMain(CCSPlayerController player)
@@ -29,144 +47,151 @@ public class AdminWeaponsMenu
         var current = SetupCatalog.Match(config);
         var setupName = current is null
             ? Translator.Instance["admin_setup.custom"]
-            : Translator.Instance[$"admin_setup.name.{current.Key}"];
-
-        var menu = new ChatMenu(Translator.Instance["admin_weapons.menu_title", enabled, total]);
-
-        // 1. Ready-made setups first: the one-click answer for "I want pistol only".
-        menu.AddMenuOption(Translator.Instance["admin_setup.menu_option", setupName], (p, _) => OpenSetups(p));
-
-        // 2. Round types, then 3. the weapon categories: together that is "build your own".
+            : Translator.Instance[$"admin_setup.short.{current.Key}"];
         var mix = config.RoundTypePercentages;
         int Get(RoundType t) => mix.TryGetValue(t, out var v) ? v : 0;
-        menu.AddMenuOption(
-            Translator.Instance["admin_rounds.menu_option",
-                Get(RoundType.Pistol), Get(RoundType.HalfBuy), Get(RoundType.FullBuy)],
-            (p, _) => OpenRounds(p));
+
+        var items = new List<AdminMenuItem>
+        {
+            // 1. Ready-made setups first: the one-click answer for "I want pistol only".
+            new(() => Translator.Instance["admin_setup.menu_option", setupName], OpenSetups),
+            // 2. Round types, then 3. the weapon categories: together that is "build your own".
+            new(() => Translator.Instance["admin_rounds.menu_option",
+                Get(RoundType.Pistol), Get(RoundType.HalfBuy), Get(RoundType.FullBuy)], OpenRounds),
+        };
 
         foreach (var category in WeaponCatalog.Categories)
         {
             var on = category.Weapons.Count(pool.Contains);
-            menu.AddMenuOption($"{category.DisplayName} ({on}/{category.Weapons.Count})",
-                (p, _) => OpenCategory(p, category));
+            items.Add(new AdminMenuItem(() => $"{category.DisplayName} ({on}/{category.Weapons.Count})",
+                p => OpenCategory(p, category)));
         }
 
-        menu.AddMenuOption(Translator.Instance["admin_weapons.presets"], (p, _) => OpenPresets(p));
-        menu.AddMenuOption(Translator.Instance["admin_help.menu_option"], (p, _) =>
+        items.Add(new AdminMenuItem(() => Translator.Instance["admin_weapons.presets"], OpenPresets));
+        items.Add(new AdminMenuItem(() => Translator.Instance["admin_help.menu_option"], p =>
         {
-            using var scope = Translator.PlayerScope(p);
             foreach (var line in WeaponPoolAdmin.HelpLines())
             {
                 Helpers.WriteNewlineDelimited(line, p.PrintToChat);
             }
-        });
-        MenuManager.OpenChatMenu(player, menu);
+        }));
+
+        Show(player, Translator.Instance["admin_weapons.menu_title", enabled, total], items, null, OpenMain);
     }
 
     private void OpenSetups(CCSPlayerController player)
     {
         using var langScope = Translator.PlayerScope(player);
-        var current = SetupCatalog.Match(Configs.GetConfigData());
-
-        var menu = new ChatMenu(Translator.Instance["admin_setup.title"]);
+        var items = new List<AdminMenuItem>();
         foreach (var setup in SetupCatalog.Setups)
         {
-            var label = Translator.Instance[$"admin_setup.name.{setup.Key}"];
-            if (setup == current)
-            {
-                label = $"{label} {Translator.Instance["admin_rounds.active"]}";
-            }
-
-            menu.AddMenuOption(label, (p, _) =>
-            {
-                using var scope = Translator.PlayerScope(p);
-                _admin.ApplySetup(setup, p.PrintToChat);
-                OpenMain(p);
-            });
+            items.Add(new AdminMenuItem(
+                () => WithActiveMark(Translator.Instance[$"admin_setup.short.{setup.Key}"],
+                    setup == SetupCatalog.Match(Configs.GetConfigData())),
+                p => _admin.ApplySetup(setup, p.PrintToChat),
+                Stay: true));
         }
 
-        menu.AddMenuOption(Translator.Instance["admin_weapons.back"], (p, _) => OpenMain(p));
-        MenuManager.OpenChatMenu(player, menu);
+        Show(player, Translator.Instance["admin_setup.title"], items, OpenMain, OpenSetups);
     }
 
     private void OpenRounds(CCSPlayerController player)
     {
         using var langScope = Translator.PlayerScope(player);
-        var config = Configs.GetConfigData();
-        var current = config.RoundTypeSelection == RoundTypeSelectionOption.Random
-            ? RoundMixCatalog.Match(config.RoundTypePercentages)
-            : null;
-
-        var menu = new ChatMenu(Translator.Instance["admin_rounds.title"]);
+        var items = new List<AdminMenuItem>();
         foreach (var mix in RoundMixCatalog.Mixes)
         {
-            var label = Translator.Instance[$"admin_rounds.mix.{mix.Key}", mix.Pistol, mix.HalfBuy, mix.FullBuy];
-            if (mix == current)
-            {
-                label = $"{label} {Translator.Instance["admin_rounds.active"]}";
-            }
-
-            menu.AddMenuOption(label, (p, _) =>
-            {
-                using var scope = Translator.PlayerScope(p);
-                _admin.SetRoundMix(mix.ToPercentages(), p.PrintToChat);
-                OpenRounds(p);
-            });
+            items.Add(new AdminMenuItem(
+                () => WithActiveMark(
+                    Translator.Instance[$"admin_rounds.mix.{mix.Key}", mix.Pistol, mix.HalfBuy, mix.FullBuy],
+                    mix == CurrentMix()),
+                p => _admin.SetRoundMix(mix.ToPercentages(), p.PrintToChat),
+                Stay: true));
         }
 
-        menu.AddMenuOption(Translator.Instance["admin_weapons.back"], (p, _) => OpenMain(p));
-        MenuManager.OpenChatMenu(player, menu);
+        Show(player, Translator.Instance["admin_rounds.title"], items, OpenMain, OpenRounds);
     }
 
     private void OpenCategory(CCSPlayerController player, WeaponCatalog.WeaponCategory category)
     {
         using var langScope = Translator.PlayerScope(player);
-        var menu = new ChatMenu(Translator.Instance["admin_weapons.category_title", category.DisplayName]);
+        var items = new List<AdminMenuItem>();
         foreach (var weapon in category.Weapons)
         {
-            var state = WeaponPoolAdmin.IsEnabled(weapon)
-                ? Translator.Instance["admin_weapons.on"]
-                : Translator.Instance["admin_weapons.off"];
-            menu.AddMenuOption($"{state} {WeaponCatalog.GetDisplayName(weapon)}", (p, _) =>
-            {
-                using var langScope = Translator.PlayerScope(p);
-                _admin.SetWeapon(weapon, null, p.PrintToChat);
-                OpenCategory(p, category);
-            });
+            items.Add(new AdminMenuItem(
+                () =>
+                {
+                    var state = WeaponPoolAdmin.IsEnabled(weapon)
+                        ? Translator.Instance["admin_weapons.on"]
+                        : Translator.Instance["admin_weapons.off"];
+                    return $"{state} {WeaponCatalog.GetDisplayName(weapon)}";
+                },
+                p => _admin.SetWeapon(weapon, null, p.PrintToChat),
+                Stay: true));
         }
 
-        menu.AddMenuOption(Translator.Instance["admin_weapons.enable_all", category.DisplayName], (p, _) =>
-        {
-            using var langScope = Translator.PlayerScope(p);
-            _admin.SetCategory(category, true, p.PrintToChat);
-            OpenCategory(p, category);
-        });
-        menu.AddMenuOption(Translator.Instance["admin_weapons.disable_all", category.DisplayName], (p, _) =>
-        {
-            using var langScope = Translator.PlayerScope(p);
-            _admin.SetCategory(category, false, p.PrintToChat);
-            OpenCategory(p, category);
-        });
-        menu.AddMenuOption(Translator.Instance["admin_weapons.back"], (p, _) => OpenMain(p));
+        items.Add(new AdminMenuItem(
+            () => Translator.Instance["admin_weapons.enable_all", category.DisplayName],
+            p => _admin.SetCategory(category, true, p.PrintToChat),
+            Stay: true));
+        items.Add(new AdminMenuItem(
+            () => Translator.Instance["admin_weapons.disable_all", category.DisplayName],
+            p => _admin.SetCategory(category, false, p.PrintToChat),
+            Stay: true));
 
-        MenuManager.OpenChatMenu(player, menu);
+        Show(player, Translator.Instance["admin_weapons.category_title", category.DisplayName], items, OpenMain,
+            p => OpenCategory(p, category));
     }
 
     private void OpenPresets(CCSPlayerController player)
     {
         using var langScope = Translator.PlayerScope(player);
-        var menu = new ChatMenu(Translator.Instance["admin_weapons.presets_title"]);
+        var items = new List<AdminMenuItem>();
         foreach (var preset in WeaponCatalog.Presets)
         {
-            menu.AddMenuOption($"{preset.Key} - {preset.Description}", (p, _) =>
+            items.Add(new AdminMenuItem(() => $"{preset.Key} ({preset.Weapons.Count})", p =>
             {
-                using var langScope = Translator.PlayerScope(p);
                 _admin.ApplyPreset(preset, p.PrintToChat);
                 OpenMain(p);
-            });
+            }));
         }
 
-        menu.AddMenuOption(Translator.Instance["admin_weapons.back"], (p, _) => OpenMain(p));
-        MenuManager.OpenChatMenu(player, menu);
+        Show(player, Translator.Instance["admin_weapons.presets_title"], items, OpenMain, OpenPresets);
+    }
+
+    private static RoundMixCatalog.RoundMix? CurrentMix()
+    {
+        var config = Configs.GetConfigData();
+        return config.RoundTypeSelection == RoundTypeSelectionOption.Random
+            ? RoundMixCatalog.Match(config.RoundTypePercentages)
+            : null;
+    }
+
+    private static string WithActiveMark(string label, bool active)
+    {
+        // Same mark as an enabled weapon, in front so it is never the part that gets cut off.
+        return active ? $"{Translator.Instance["admin_weapons.on"]} {label}" : label;
+    }
+
+    private void Show(CCSPlayerController player, string title, IReadOnlyList<AdminMenuItem> items,
+        Action<CCSPlayerController>? back, Action<CCSPlayerController> reopen)
+    {
+        if (_menuManagerBackend is not null)
+        {
+            try
+            {
+                _menuManagerBackend.Open(player, title, items, back, reopen);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or TypeLoadException or MissingMemberException
+                                           or BadImageFormatException)
+            {
+                // CS2MenuManager is not installed (or is a build without these members): use chat menus from now on.
+                Log.Warn($"CS2MenuManager is not available, the admin menu uses chat menus: {ex.Message}");
+                _menuManagerBackend = null;
+            }
+        }
+
+        _chatBackend.Open(player, title, items, back, reopen);
     }
 }

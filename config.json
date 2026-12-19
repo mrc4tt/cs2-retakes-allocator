@@ -124,6 +124,7 @@
   "BombSiteAnnouncementCenterShowTimer": 5,
   "EnableBombSiteAnnouncementChat": false,
   "EnableNextRoundTypeVoting": false,
+  "EnableAdminCommandHint": true,
   "NumberOfExtraVipChancesForPreferredWeapon": 1,
   "AllowPreferredWeaponForEveryone": false,
   "ChanceForPreferredWeapon": 100,
